@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AccuTuner – Chromatic Tuner, Metronome, Practice Timer & Stopwatch</title>
+<meta name="description" content="Free online chromatic tuner that detects any pitch, with a metronome, practice timer and stopwatch for string players.">
+<style>
+:root{
+  --bg:#dfe6e1; --panel:#f3f6f2; --ink:#17302b; --muted:#587068; --line:#c3cfc8;
+  --good:#237a55; --warn:#a8691a; --btn:#17302b; --btn-ink:#f3f6f2;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#10201d; --panel:#182b27; --ink:#e4efe9; --muted:#8da59d; --line:#2b443e;
+        --good:#5fd3a0; --warn:#e3a94b; --btn:#e4efe9; --btn-ink:#10201d; color-scheme:dark;}
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 48px;display:grid;gap:16px}
+header h1{font:600 2rem/1.1 Georgia,"Iowan Old Style",serif;margin:8px 0 2px;letter-spacing:-.01em}
+header p{margin:0;color:var(--muted)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px}
+h2{font:600 1.15rem/1.2 Georgia,serif;margin:0 0 14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.two{display:grid;gap:16px;grid-template-columns:1fr 1fr}
+@media(max-width:700px){.two{grid-template-columns:1fr}}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:transparent;border-radius:8px;padding:8px 14px;min-height:40px}
+button:hover{border-color:var(--ink)}
+button.primary{background:var(--btn);color:var(--btn-ink);border-color:var(--btn);font-weight:600}
+button.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+select,input[type=number]{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-height:40px}
+:focus-visible{outline:3px solid var(--warn);outline-offset:2px}
+label{color:var(--muted);font-size:.9rem}
+
+/* tuner */
+.readout{text-align:center;padding:18px 0 8px}
+#note{font:600 6rem/1 Georgia,serif;transition:color .15s}
+#note small{font-size:2rem;color:var(--muted)}
+#status{min-height:1.6em;font-weight:600}
+#hz{color:var(--muted);font-size:.9rem;min-height:1.4em}
+.gauge{display:block;width:100%;max-width:420px;margin:8px auto 0}
+.gauge .track{fill:none;stroke:var(--line);stroke-width:10;stroke-linecap:round}
+.gauge .zone{fill:none;stroke:var(--good);stroke-width:10;opacity:.55}
+.gauge .tk{stroke:var(--muted);stroke-width:1.5}
+.gauge .lbl{fill:var(--muted);font-size:11px;text-anchor:middle}
+#needle{transform-origin:150px 150px;transform:rotate(0deg);transition:transform .08s linear;color:var(--muted)}
+#needle line{stroke:currentColor;stroke-width:4;stroke-linecap:round}
+#needle circle{fill:currentColor}
+.scale{display:none}
+#strings{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:16px}
+#strings[hidden]{display:none}
+#strings button{min-width:64px;font:600 1.1rem Georgia,serif}
+.in-tune #note,.in-tune #needle{color:var(--good)}
+.off #note,.off #needle{color:var(--warn)}
+.hint{color:var(--muted);font-size:.85rem;text-align:center;margin:10px 0 0}
+
+/* metronome */
+#bpm{font:600 3.4rem/1 Georgia,serif}
+#tempoName{color:var(--muted);margin-left:8px}
+input[type=range]{width:100%;accent-color:var(--ink)}
+#dots{display:flex;gap:8px;margin:14px 0}
+#dots i{flex:1;height:14px;border-radius:7px;background:var(--line);transition:background .05s}
+#dots i.hit{background:var(--warn)} #dots i.hit.first{background:var(--good)}
+
+/* timer */
+#clock{font:600 3.4rem/1 Georgia,serif;font-variant-numeric:tabular-nums}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:12px 0}
+#fill{height:100%;width:0;background:var(--good);transition:width .3s linear}
+#today{color:var(--muted);font-size:.9rem;margin-top:12px}
+#swTime{font:600 3.4rem/1 Georgia,serif;font-variant-numeric:tabular-nums}
+#swTime small{font-size:1.8rem;color:var(--muted)}
+#laps{margin:12px 0 0;padding:0;list-style:none;max-height:180px;overflow:auto;font-variant-numeric:tabular-nums}
+#laps li{display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)}
+footer{color:var(--muted);font-size:.85rem;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>AccuTuner</h1>
+  <p>Chromatic tuner, metronome, practice timer and stopwatch for string players.</p>
+</header>
+
+<!-- TUNER -->
+<section id="tuner" aria-labelledby="th">
+  <h2 id="th">Tuner</h2>
+  <div class="row">
+    <label for="inst">Instrument</label>
+    <select id="inst"></select>
+    <label for="a4">A4 =</label>
+    <input id="a4" type="number" min="415" max="466" value="440" style="width:84px"> <label>Hz</label>
+    <button id="micBtn" class="primary" style="margin-left:auto">Start tuner</button>
+  </div>
+  <div id="face" class="readout">
+    <div id="note" aria-live="polite">–</div>
+    <div id="status">Press Start tuner and play a string.</div>
+    <div id="hz"></div>
+  </div>
+  <svg class="gauge" id="meter" viewBox="0 0 300 165" role="img" aria-label="Tuning gauge">
+    <path class="track" d="M 46.1 90 A 120 120 0 0 1 253.9 90"/>
+    <path class="zone" d="M 137.46 30.66 A 120 120 0 0 1 162.54 30.66"/>
+    <g id="ticks"></g>
+    <text class="lbl" x="34" y="160">flat</text><text class="lbl" x="150" y="22">in tune</text><text class="lbl" x="266" y="160">sharp</text>
+    <g id="needle"><line x1="150" y1="150" x2="150" y2="48"/><circle cx="150" cy="150" r="8"/></g>
+  </svg>
+  <div id="strings" role="group" aria-label="Strings"></div>
+  <p class="hint" id="hint">The tuner listens for any pitch and shows the nearest note. Tap a string to hear it and tune to that string only. Tap again to go back to detecting any note.</p>
+</section>
+
+<div class="two">
+<!-- METRONOME -->
+<section aria-labelledby="mh">
+  <h2 id="mh">Metronome</h2>
+  <div><span id="bpm">100</span> <span>BPM</span><span id="tempoName"></span></div>
+  <input id="bpmRange" type="range" min="30" max="240" value="100" aria-label="Tempo in beats per minute">
+  <div class="row" style="margin-top:8px">
+    <button id="bpmDown" aria-label="Slower">−</button>
+    <button id="bpmUp" aria-label="Faster">+</button>
+    <button id="tap">Tap tempo</button>
+    <label for="beats">Beats</label>
+    <select id="beats"></select>
+  </div>
+  <div id="dots" aria-hidden="true"></div>
+  <div class="row">
+    <button id="metBtn" class="primary">Start</button>
+    <label><input type="checkbox" id="accent" checked> Accent beat 1</label>
+  </div>
+</section>
+
+<!-- TIMER -->
+<section aria-labelledby="ph">
+  <h2 id="ph">Practice timer</h2>
+  <div id="clock" role="timer">15:00</div>
+  <div class="bar"><div id="fill"></div></div>
+  <div class="row">
+    <label for="mins">Minutes</label>
+    <input id="mins" type="number" min="1" max="240" value="15" style="width:84px">
+    <button data-m="10">10</button><button data-m="20">20</button><button data-m="30">30</button><button data-m="60">60</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="tStart" class="primary">Start</button>
+    <button id="tReset">Reset</button>
+  </div>
+  <div id="today"></div>
+</section>
+</div>
+
+<section aria-labelledby="sh">
+  <h2 id="sh">Stopwatch</h2>
+  <div id="swTime" role="timer">00:00<small>.00</small></div>
+  <div class="row" style="margin-top:12px">
+    <button id="swStart" class="primary">Start</button>
+    <button id="swLap" disabled>Lap</button>
+    <button id="swReset">Reset</button>
+  </div>
+  <ol id="laps" aria-label="Laps"></ol>
+</section>
+
+<footer>The tuner uses your microphone. Audio is processed in your browser and never uploaded.</footer>
+</main>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+let actx = null;
+const ctx = () => { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); return actx; };
+
+/* ---------- TUNER ---------- */
+const NAMES = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const noteName = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
+const INST = {
+  'Guitar':[40,45,50,55,59,64], 'Bass (4-string)':[28,33,38,43],
+  'Violin':[55,62,69,76], 'Viola':[48,55,62,69], 'Cello':[36,43,50,57],
+  'Ukulele':[67,60,64,69], 'Mandolin':[55,62,69,76], 'Banjo (open G)':[67,50,55,59,62]
+};
+let inst = 'Violin', locked = null, stream = null, analyser = null, raf = 0, lastHeard = 0, smooth = 0;
+const a4 = () => Math.min(466, Math.max(415, +$('a4').value || 440));
+const freqOf = m => a4() * Math.pow(2, (m - 69) / 12);
+
+Object.keys(INST).forEach(k => $('inst').add(new Option(k, k)));
+$('inst').value = inst;
+$('inst').onchange = e => { inst = e.target.value; locked = null; drawStrings(); };
+$('a4').onchange = drawStrings;
+
+const NO_NAMES = ['Violin', 'Viola', 'Cello', 'Bass (4-string)'];
+function drawStrings() {
+  const box = $('strings'); box.innerHTML = '';
+  const bowed = NO_NAMES.includes(inst);
+  if (bowed) locked = null;
+  box.hidden = bowed;
+  $('hint').textContent = bowed
+    ? 'Play any note and the tuner shows the nearest pitch.'
+    : 'The tuner listens for any pitch and shows the nearest note. Tap a string to hear it and tune to that string only. Tap again to go back to detecting any note.';
+  if (bowed) return;
+  INST[inst].forEach((m, i) => {
+    const b = document.createElement('button');
+    b.textContent = noteName(m);
+    b.setAttribute('aria-pressed', locked === i);
+    if (locked === i) b.className = 'on';
+    b.onclick = () => { locked = locked === i ? null : i; if (locked !== null) playTone(freqOf(m)); drawStrings(); };
+    box.appendChild(b);
+  });
+}
+for (let c = -50; c <= 50; c += 10) {
+  const a = c * 1.2 * Math.PI / 180, r2 = c % 50 === 0 || c === 0 ? 142 : 136;
+  const l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+  l.setAttribute('class', 'tk');
+  l.setAttribute('x1', 150 + 128 * Math.sin(a)); l.setAttribute('y1', 150 - 128 * Math.cos(a));
+  l.setAttribute('x2', 150 + r2 * Math.sin(a)); l.setAttribute('y2', 150 - r2 * Math.cos(a));
+  $('ticks').appendChild(l);
+}
+const setNeedle = c => { $('needle').style.transform = 'rotate(' + (Math.max(-50, Math.min(50, c)) * 1.2) + 'deg)'; };
+function playTone(f) {
+  const c = ctx(), o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
+  o.type = 'triangle'; o.frequency.value = f;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.05);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 2);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + 2.1);
+}
+
+// YIN pitch detection
+function detect(buf, sr) {
+  let rms = 0; for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i];
+  if (Math.sqrt(rms / buf.length) < 0.01) return -1;
+  const W = buf.length >> 1, maxT = Math.min(W - 1, Math.floor(sr / 30)), minT = Math.floor(sr / 1500);
+  const d = new Float32Array(maxT + 2); let run = 0;
+  for (let t = 1; t <= maxT; t++) {
+    let s = 0;
+    for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + t]; s += x * x; }
+    run += s; d[t] = run ? s * t / run : 1;
+  }
+  let t = minT;
+  while (t < maxT) {
+    if (d[t] < 0.12) { while (t + 1 < maxT && d[t + 1] < d[t]) t++; break; }
+    t++;
+  }
+  if (t >= maxT) return -1;
+  const a = d[t - 1], b = d[t], c = d[t + 1], den = a - 2 * b + c;
+  return sr / (t + (den ? (a - c) / (2 * den) : 0));
+}
+
+function loop() {
+  const buf = new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(buf);
+  const f = detect(buf, actx.sampleRate), now = performance.now();
+  if (f > 0) {
+    lastHeard = now;
+    // Chromatic: name the nearest note on the full scale. If a string is tapped, tune to that string instead.
+    const m = locked !== null ? INST[inst][locked] : Math.round(69 + 12 * Math.log2(f / a4()));
+    const cents = Math.max(-60, Math.min(60, 1200 * Math.log2(f / freqOf(m))));
+    smooth = Math.abs(smooth - cents) > 25 ? cents : smooth * 0.6 + cents * 0.4;
+    show(m, smooth, f);
+  } else if (now - lastHeard > 1200) {
+    $('face').className = 'readout'; $('note').textContent = '–';
+    $('status').textContent = 'Listening… play a string.'; $('hz').textContent = '';
+    setNeedle(0);
+  }
+  raf = requestAnimationFrame(loop);
+}
+function show(m, c, f) {
+  const n = noteName(m), ok = Math.abs(c) <= 5;
+  $('note').innerHTML = n.slice(0, -1) + '<small>' + n.slice(-1) + '</small>';
+  $('face').className = 'readout ' + (ok ? 'in-tune' : 'off');
+  $('status').textContent = ok ? 'In tune' : c < 0 ? 'Flat – tighten the string' : 'Sharp – loosen the string';
+  $('hz').textContent = f.toFixed(1) + ' Hz · ' + (c > 0 ? '+' : '') + Math.round(c) + ' cents';
+  setNeedle(c);
+}
+$('micBtn').onclick = async () => {
+  if (stream) {
+    cancelAnimationFrame(raf); stream.getTracks().forEach(t => t.stop()); stream = null;
+    $('micBtn').textContent = 'Start tuner'; $('face').className = 'readout'; $('note').textContent = '–';
+    $('status').textContent = 'Press Start tuner and play a string.'; $('hz').textContent = ''; setNeedle(0);
+    return;
+  }
+  try {
+    const c = ctx();
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    analyser = c.createAnalyser(); analyser.fftSize = 4096;
+    c.createMediaStreamSource(stream).connect(analyser);
+    $('micBtn').textContent = 'Stop tuner'; $('status').textContent = 'Listening… play a string.';
+    loop();
+  } catch (e) {
+    $('status').textContent = 'Microphone unavailable. Allow access in your browser and make sure the page is served over https.';
+  }
+};
+drawStrings();
+
+/* ---------- METRONOME ---------- */
+let bpm = 100, beats = 4, running = false, nextT = 0, beat = 0, schedId = 0, queue = [], mraf = 0;
+for (let i = 2; i <= 8; i++) $('beats').add(new Option(i, i, i === 4, i === 4));
+const TEMPOS = [[40,'Grave'],[60,'Largo'],[76,'Adagio'],[108,'Andante'],[120,'Moderato'],[156,'Allegro'],[176,'Vivace'],[1e9,'Presto']];
+function setBpm(v) {
+  bpm = Math.max(30, Math.min(240, Math.round(v)));
+  $('bpm').textContent = bpm; $('bpmRange').value = bpm;
+  $('tempoName').textContent = TEMPOS.find(t => bpm < t[0])[1];
+}
+function drawDots() {
+  $('dots').innerHTML = '';
+  for (let i = 0; i < beats; i++) $('dots').appendChild(document.createElement('i'));
+}
+function click(t, accent) {
+  const c = actx, o = c.createOscillator(), g = c.createGain();
+  o.frequency.value = accent ? 1600 : 1050;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.7, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+  o.connect(g).connect(c.destination); o.start(t); o.stop(t + 0.06);
+}
+function schedule() {
+  while (nextT < actx.currentTime + 0.12) {
+    click(nextT, beat === 0 && $('accent').checked);
+    queue.push({ t: nextT, b: beat });
+    nextT += 60 / bpm; beat = (beat + 1) % beats;
+  }
+}
+function paint() {
+  while (queue.length && queue[0].t <= actx.currentTime) {
+    const { b } = queue.shift(), d = $('dots').children;
+    for (const x of d) x.className = '';
+    if (d[b]) d[b].className = 'hit' + (b === 0 ? ' first' : '');
+  }
+  mraf = requestAnimationFrame(paint);
+}
+function metToggle() {
+  if (running) {
+    running = false; clearInterval(schedId); cancelAnimationFrame(mraf); queue = [];
+    for (const x of $('dots').children) x.className = '';
+    $('metBtn').textContent = 'Start'; return;
+  }
+  ctx(); running = true; beat = 0; nextT = actx.currentTime + 0.06;
+  schedule(); schedId = setInterval(schedule, 25); paint();
+  $('metBtn').textContent = 'Stop';
+}
+$('metBtn').onclick = metToggle;
+$('bpmRange').oninput = e => setBpm(+e.target.value);
+$('bpmDown').onclick = () => setBpm(bpm - 1);
+$('bpmUp').onclick = () => setBpm(bpm + 1);
+$('beats').onchange = e => { beats = +e.target.value; beat = 0; drawDots(); };
+let taps = [];
+$('tap').onclick = () => {
+  const n = performance.now();
+  if (taps.length && n - taps[taps.length - 1] > 2000) taps = [];
+  taps.push(n); taps = taps.slice(-6);
+  if (taps.length > 1) setBpm(60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1)));
+};
+setBpm(100); drawDots();
+
+/* ---------- PRACTICE TIMER ---------- */
+let total = 900, left = 900, tRun = false, tId = 0, tLast = 0;
+const key = 'accutuner-practice-' + new Date().toISOString().slice(0, 10);
+let todaySec = 0;
+try { todaySec = +localStorage.getItem(key) || 0; } catch (e) {}
+const fmt = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+function tDraw() {
+  $('clock').textContent = fmt(Math.ceil(left));
+  $('fill').style.width = (100 * (1 - left / total)) + '%';
+  $('today').textContent = 'Practised today: ' + Math.floor(todaySec / 60) + ' min';
+  document.title = tRun ? fmt(Math.ceil(left)) + ' – AccuTuner' : 'AccuTuner – Chromatic Tuner, Metronome, Practice Timer & Stopwatch';
+}
+function save() { try { localStorage.setItem(key, String(Math.round(todaySec))); } catch (e) {} }
+function setMins(m) {
+  if (tRun) tStop();
+  total = left = Math.max(1, Math.min(240, +m || 1)) * 60; $('mins').value = total / 60; tDraw();
+}
+function tStop() { tRun = false; clearInterval(tId); $('tStart').textContent = 'Start'; save(); tDraw(); }
+function done() {
+  tStop(); left = 0; tDraw();
+  const c = ctx(); [0, 0.35, 0.7].forEach(o => {
+    const t = c.currentTime + o, os = c.createOscillator(), g = c.createGain();
+    os.frequency.value = 880; g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.4, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
+    os.connect(g).connect(c.destination); os.start(t); os.stop(t + 0.32);
+  });
+  $('today').textContent += ' · Session complete';
+}
+$('tStart').onclick = () => {
+  if (tRun) return tStop();
+  if (left <= 0) left = total;
+  tRun = true; tLast = performance.now(); $('tStart').textContent = 'Pause';
+  tId = setInterval(() => {
+    const n = performance.now(), dt = (n - tLast) / 1000; tLast = n;
+    left -= dt; todaySec += dt;
+    if (left <= 0) done(); else tDraw();
+  }, 250);
+};
+$('tReset').onclick = () => { if (tRun) tStop(); left = total; tDraw(); };
+$('mins').onchange = e => setMins(e.target.value);
+document.querySelectorAll('[data-m]').forEach(b => b.onclick = () => setMins(b.dataset.m));
+tDraw();
+
+/* ---------- STOPWATCH ---------- */
+let swRun = false, swBase = 0, swStart = 0, swId = 0, lapPrev = 0, lapN = 0;
+const swNow = () => swBase + (swRun ? performance.now() - swStart : 0);
+const swFmt = ms => {
+  const t = Math.floor(ms / 10), cs = t % 100, s = Math.floor(t / 100) % 60, m = Math.floor(t / 6000);
+  const hh = Math.floor(m / 60), mm = m % 60, p = n => String(n).padStart(2, '0');
+  return [hh ? hh + ':' + p(mm) : p(mm), p(s)].join(':') + '.' + p(cs);
+};
+function swDraw() {
+  const f = swFmt(swNow()), i = f.lastIndexOf('.');
+  $('swTime').innerHTML = f.slice(0, i) + '<small>' + f.slice(i) + '</small>';
+}
+$('swStart').onclick = () => {
+  if (swRun) { swBase = swNow(); swRun = false; clearInterval(swId); $('swStart').textContent = 'Resume'; $('swLap').disabled = true; swDraw(); return; }
+  swStart = performance.now(); swRun = true; $('swStart').textContent = 'Stop'; $('swLap').disabled = false;
+  swId = setInterval(swDraw, 40);
+};
+$('swLap').onclick = () => {
+  const n = swNow(), li = document.createElement('li');
+  li.innerHTML = '<span>Lap ' + (++lapN) + '</span><span>' + swFmt(n - lapPrev) + '</span><span>' + swFmt(n) + '</span>';
+  lapPrev = n; $('laps').prepend(li);
+};
+$('swReset').onclick = () => {
+  clearInterval(swId); swRun = false; swBase = 0; lapPrev = 0; lapN = 0;
+  $('laps').innerHTML = ''; $('swStart').textContent = 'Start'; $('swLap').disabled = true; swDraw();
+};
+})();
+</script>
+</body>
+</html>
